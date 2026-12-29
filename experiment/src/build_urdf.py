@@ -1,6 +1,6 @@
-"""Генерація URDF UR5e з офіційного репозиторію Universal Robots (xacro -> urdf).
+"""Generate the UR5e URDF from the official Universal Robots repository (xacro -> urdf).
 
-Запуск:  python -I src/build_urdf.py
+Usage:  python -I src/build_urdf.py
 """
 from pathlib import Path
 
@@ -18,9 +18,9 @@ def main():
         subargs={"ur_type": "ur5e", "name": "ur5e", "force_abs_paths": "true"},
     )
     text = doc.to_urdf_string()
-    # PyBullet не розуміє префікс file://, тому прибираємо його
+    # PyBullet does not understand the file:// prefix, so strip it
     text = text.replace("file://", "")
-    # відносні шляхи до мешів, щоб папку можна було перенести на інший комп'ютер
+    # relative mesh paths, so the folder can be moved to another computer
     for prefix in (str(REPO), REPO.as_posix()):
         text = text.replace(prefix, "../third_party/ur_description")
     text = text.replace("\\", "/")

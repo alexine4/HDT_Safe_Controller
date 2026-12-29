@@ -1,18 +1,18 @@
-"""Цифровий двійник оператора (HDT): стохастичний рух, RGB-D сенсор, фільтр Калмана, прогноз.
+"""Operator digital twin (HDT): stochastic motion, RGB-D sensor, Kalman filter, prediction.
 
-Рух людини НЕ залежить від робота і визначається лише seed сценарію, тому всі
-методи порівнюються на однакових траєкторіях.
+Human motion does NOT depend on the robot and is defined only by the scenario seed, so all
+methods are compared on identical trajectories.
 """
 import numpy as np
 
 import config as C
 
-# ключові точки
+# keypoints
 SHOULDER, ELBOW, WRIST, HAND, HEAD = range(5)
 N_KP = 5
 L_UPPER, L_FORE, L_HAND = 0.32, 0.28, 0.06
 
-# капсули людини: (точка a, точка b, радіус); торс нерухомий і описаний константами
+# human capsules: (point a, point b, radius); the torso is static and defined by constants
 TORSO_A = np.array([1.12, 0.0, -0.08])
 TORSO_B = np.array([1.12, 0.0, 0.34])
 CAPSULE_NAMES = ["upper_arm", "forearm", "hand", "head", "torso"]
@@ -20,7 +20,7 @@ CAPSULE_R = np.array([0.050, 0.042, 0.055, 0.110, 0.150])
 
 
 def capsule_ends(kp):
-    """Кінці 5 капсул за ключовими точками (N_KP,3) -> (5,3), (5,3)."""
+    """Ends of the 5 capsules from keypoints (N_KP,3) -> (5,3), (5,3)."""
     a = np.array([kp[SHOULDER], kp[ELBOW], kp[HAND], kp[HEAD], TORSO_A])
     b = np.array([kp[ELBOW], kp[WRIST], kp[HAND], kp[HEAD], TORSO_B])
     return a, b
@@ -31,7 +31,7 @@ def _min_jerk(s):
 
 
 class HumanMotion:
-    """Скінченний автомат: очікування -> потяг у спільну зону -> робота -> повернення."""
+    """Finite-state machine: idle -> reach into the shared zone -> work -> retract."""
 
     SHOULDER0 = np.array([1.05, 0.18, 0.38])
     HEAD0 = np.array([1.10, 0.0, 0.58])
@@ -66,26 +66,26 @@ class HumanMotion:
                 drift = self.hand_cmd + u.uniform(-0.04, 0.04, 3)
                 self._start("work", drift, u.uniform(0.4, 1.8))
             elif self.phase == "work":
-                if u.random() < 0.3:                     # переміщення до іншої деталі
+                if u.random() < 0.3:                     # move to another part
                     self._start("reach", self._reach_point(), u.uniform(0.6, 1.1))
                 else:
                     self._start("retract", self._idle_point(), u.uniform(0.5, 1.2))
             else:
                 self._start("idle", self.hand_cmd.copy(), u.uniform(0.3, 2.0))
-        elif self.phase == "reach" and u.random() < 0.004:  # раптова зміна наміру
+        elif self.phase == "reach" and u.random() < 0.004:  # sudden change of intent
             self._start("reach", self._reach_point(), u.uniform(0.6, 1.1))
         s = min((self.t - self.t0) / self.T, 1.0)
         self.hand_cmd = self.p0 + (self.p1 - self.p0) * _min_jerk(s)
 
     def _pose(self):
         hand = self.hand_cmd + self.tremor
-        # нахил корпусу вперед, коли рука тягнеться далеко
+        # lean the torso forward when the hand reaches far
         need = np.clip((np.linalg.norm(hand - self.SHOULDER0) - 0.45) / 0.25, 0.0, 1.0)
         self.lean += (need - self.lean) * 0.08
         sh = self.SHOULDER0 + self.lean * np.array([-0.14, -0.02, -0.03])
         head = self.HEAD0 + self.lean * np.array([-0.10, 0.0, -0.03])
 
-        # дволанкова зворотна кінематика руки (лікоть донизу-назовні)
+        # two-link inverse kinematics of the arm (elbow down and outward)
         l2 = L_FORE + L_HAND
         v = hand - sh
         d = np.linalg.norm(v)
@@ -104,7 +104,7 @@ class HumanMotion:
     def step(self):
         self.t += C.DT
         self._advance()
-        # тремор: процес Орнштейна-Уленбека
+        # tremor: Ornstein-Uhlenbeck process
         self.tremor += -self.tremor * C.DT / 0.15 + 0.004 * np.sqrt(2 * C.DT / 0.15) * self.rng.standard_normal(3)
         prev = self.kp
         self.kp = self._pose()
@@ -112,7 +112,7 @@ class HumanMotion:
 
 
 class HDT:
-    """RGB-D вимірювання (шум, затримка, оклюзії) -> фільтр Калмана (CV) -> прогноз."""
+    """RGB-D measurements (noise, delay, occlusions) -> Kalman filter (CV) -> prediction."""
 
     def __init__(self, seed, kp0):
         self.rng = np.random.default_rng([seed, 2])
@@ -130,11 +130,11 @@ class HDT:
     def step(self, kp_true):
         self.t += C.DT
         self.history = self.history[1:] + [kp_true.copy()]
-        # прогноз стану
+        # state prediction
         self.pos = self.pos + C.DT * self.vel
         self.P = self.F @ self.P @ self.F.T + self.Q
         frame = int(self.t * C.CAM_HZ + 1e-9)
-        if frame != self.frame:  # новий кадр камери
+        if frame != self.frame:  # new camera frame
             self.frame = frame
             z = self.history[0] + self.rng.normal(0.0, C.SENSOR_STD, (N_KP, 3))
             start = self.rng.random(N_KP) < C.OCC_PROB
@@ -150,7 +150,7 @@ class HDT:
         return self.estimate()
 
     def _constrain(self, kp):
-        """Біомеханічне обмеження: сталі довжини плеча, передпліччя та кисті."""
+        """Biomechanical constraint: constant upper arm, forearm and hand lengths."""
         kp = kp.copy()
         for parent, child, L in ((SHOULDER, ELBOW, L_UPPER), (ELBOW, WRIST, L_FORE), (WRIST, HAND, L_HAND)):
             v = kp[child] - kp[parent]
@@ -158,7 +158,7 @@ class HDT:
         return kp
 
     def estimate(self):
-        # стан фільтра відповідає моменту зйомки, тому компенсуємо затримку обробки
+        # the filter state corresponds to the capture time, so compensate the processing delay
         return self._constrain(self.pos + C.CAM_DELAY_STEPS * C.DT * self.vel), self.vel.copy()
 
     def predict(self, tau=C.TAU_PRED):
@@ -166,9 +166,9 @@ class HDT:
 
 
 def calibrate_conformal(n_episodes=200, tau=C.TAU_PRED, alpha=C.CONF_ALPHA, seed0=C.CALIB_SEED0, steps=500):
-    """Похибки прогнозу на горизонті tau для ліктя, зап'ястя та кисті -> квантилі (split conformal).
+    """Prediction errors at horizon tau for elbow, wrist and hand -> quantiles (split conformal).
 
-    Повертає радіуси для капсул [upper_arm, forearm, hand, head, torso] та масив похибок.
+    Returns the radii for capsules [upper_arm, forearm, hand, head, torso] and the error array.
     """
     lag = int(round(tau / C.DT))
     errors = []
@@ -182,7 +182,7 @@ def calibrate_conformal(n_episodes=200, tau=C.TAU_PRED, alpha=C.CONF_ALPHA, seed
             preds.append(hdt.predict(tau))
             truth.append(kp)
         err = np.linalg.norm(np.array(preds[:-lag]) - np.array(truth[lag:]), axis=2)
-        errors.append(err[25:])   # перші 0.5 с - збіжність фільтра
+        errors.append(err[25:])   # first 0.5 s: filter convergence
     errors = np.concatenate(errors)
     level = min(np.ceil((len(errors) + 1) * (1 - alpha)) / len(errors), 1.0)
     qk = np.quantile(errors, level, axis=0)

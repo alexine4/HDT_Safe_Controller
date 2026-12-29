@@ -1,4 +1,4 @@
-"""Gymnasium-середовище: UR5e + HDT оператора, PyBullet для відстаней та контактів."""
+"""Gymnasium environment: UR5e + operator HDT, PyBullet for distances and contacts."""
 import time
 
 import gymnasium as gym
@@ -16,7 +16,7 @@ OBS_DIM = 47
 
 
 def _quat_from_z(v):
-    """Кватерніон, що суміщає вісь Z капсули з напрямком v."""
+    """Quaternion that aligns the capsule Z axis with direction v."""
     u = v / max(np.linalg.norm(v), 1e-9)
     w = 1.0 + u[2]
     if w < 1e-8:
@@ -26,7 +26,7 @@ def _quat_from_z(v):
 
 
 class CobotEnv(gym.Env):
-    """mode: 'ssm' | 'drl' | 'cbf' | 'proposed'. Дія - швидкість TCP у [-1,1]^3 * V_MAX."""
+    """mode: 'ssm' | 'drl' | 'cbf' | 'proposed'. Action: TCP velocity in [-1,1]^3 * V_MAX."""
 
     def __init__(self, mode="drl", radii=None, render=False, human=True):
         super().__init__()
@@ -46,7 +46,7 @@ class CobotEnv(gym.Env):
     def _build_world(self):
         self.client = p.connect(p.GUI if self.render_gui else p.DIRECT)
         kw = dict(physicsClientId=self.client)
-        # PyBullet друкує попередження про ланки без інерції (вони порожні) - це нормально
+        # PyBullet warns about links without inertia (they are empty) - this is expected
         self.body = p.loadURDF(str(C.URDF), useFixedBase=True, **kw)
         info = {p.getJointInfo(self.body, i, **kw)[1].decode(): i for i in range(p.getNumJoints(self.body, **kw))}
         names = ["shoulder_pan", "shoulder_lift", "elbow", "wrist_1", "wrist_2", "wrist_3"]
@@ -78,7 +78,7 @@ class CobotEnv(gym.Env):
             quat = _quat_from_z(v) if np.linalg.norm(v) > 1e-6 else [0, 0, 0, 1]
             p.resetBasePositionAndOrientation(body, ((pa + pb) / 2).tolist(), quat, physicsClientId=self.client)
 
-    # ---------- допоміжне ----------
+    # ---------- helpers ----------
     def _kinematics(self):
         self.Rs, self.os, self.tcp, self.R_tcp = self.robot.fk(self.q)
         self.Jv = self.robot.point_jacobians(self.Rs, self.os, self.tcp[None], [5])[0]
@@ -86,7 +86,7 @@ class CobotEnv(gym.Env):
         self.cap_a, self.cap_b = self.robot.capsules(self.Rs, self.os)
 
     def _estimated_pairs(self):
-        """Пари капсул за даними HDT (те, що 'бачить' система керування)."""
+        """Capsule pairs from HDT data (what the control system 'sees')."""
         kp, vel = self.est_kp, self.est_vel
         a, b = capsule_ends(kp)
         va = np.array([vel[0], vel[1], vel[HAND], vel[HEAD], np.zeros(3)])
@@ -96,7 +96,7 @@ class CobotEnv(gym.Env):
         return capsule_pairs(self.cap_a, self.cap_b, self.robot.cap_r, a, b, CAPSULE_R, va, vb)
 
     def _ground_truth(self, kp, kp_vel):
-        """S_actual, S_p, зближення - за істинною геометрією (PyBullet) та істинними швидкостями."""
+        """S_actual, S_p and approach speed from the true geometry (PyBullet) and true velocities."""
         a, b = capsule_ends(kp)
         va = np.array([kp_vel[0], kp_vel[1], kp_vel[HAND], kp_vel[HEAD], np.zeros(3)])
         vb = np.array([kp_vel[1], kp_vel[2], kp_vel[HAND], kp_vel[HEAD], np.zeros(3)])
@@ -117,7 +117,7 @@ class CobotEnv(gym.Env):
         if not dist or not self.with_human:
             return dict(s_act=1.0, s_p=C.C_DIST, si=1.0 / C.C_DIST, violation=False, closing=0.0)
         d = np.array(dist)
-        n = np.array(normals)                       # contactNormalOnB: від людини (B) до робота (A)
+        n = np.array(normals)                       # contactNormalOnB: from the human (B) to the robot (A)
         J = self.robot.point_jacobians(self.Rs, self.os, np.array(pts), np.array(links))
         v_r = J @ self.qd
         vr_app = np.maximum(-(n * v_r).sum(1), 0.0)
@@ -127,7 +127,7 @@ class CobotEnv(gym.Env):
         i_min = int(np.argmin(d))
         return dict(
             s_act=float(d[k]), s_p=float(sp[k]), si=float(d[k] / sp[k]), d_min=float(d[i_min]),
-            # порушення SSM: робот САМ наближається до людини всередині захисної зони
+            # SSM violation: the robot ITSELF approaches the human inside the protective zone
             violation=bool(np.any((d < sp) & (vr_app > 0.02))),
             closing=float(vr_app[i_min]),
         )
@@ -148,7 +148,7 @@ class CobotEnv(gym.Env):
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         if seed is None:
-            seed = int(self.np_random.integers(100_000, 2 ** 31))   # навчальні сценарії
+            seed = int(self.np_random.integers(100_000, 2 ** 31))   # training scenarios
         self._scenario = seed
         rng = np.random.default_rng([seed, 0])
         self.A = rng.uniform(C.A_LOW, C.A_HIGH)
@@ -168,14 +168,14 @@ class CobotEnv(gym.Env):
         return self._obs(), {}
 
     def nominal_velocity(self):
-        """Фіксована траєкторія (baseline SSM): пряма до поточної цілі."""
+        """Fixed trajectory (SSM baseline): straight line to the current goal."""
         e = self.goal - self.tcp
         dist = np.linalg.norm(e)
-        # без гальмування біля цілі: зупинка в точці не вимагається (як і для RL-методів)
+        # no braking near the goal: stopping at the point is not required (same as for the RL methods)
         return e / max(dist, 1e-9) * min(C.V_MAX, 20.0 * dist)
 
     def control(self, action):
-        """Дія верхнього рівня -> команда швидкостей суглобів. Повертає (qd_cmd, stopped)."""
+        """Upper-level action -> joint velocity command. Returns (qd_cmd, stopped)."""
         if self.mode == "ssm":
             v = self.nominal_velocity()
         else:
@@ -213,10 +213,10 @@ class CobotEnv(gym.Env):
         qd_cmd, stopped = self.control(action)
         control_ms = (time.perf_counter() - t0) * 1000.0
 
-        # привід: ланка першого порядку з обмеженням прискорення
+        # actuator: first-order lag with an acceleration limit
         dqd = np.clip((qd_cmd - self.qd) * min(C.DT / C.TAU_ACT, 1.0), -C.QDD_MAX * C.DT, C.QDD_MAX * C.DT)
         self.qd = self.qd + dqd
-        speed = np.linalg.norm(self.Jv @ self.qd)        # апаратне обмеження швидкості TCP (усі методи)
+        speed = np.linalg.norm(self.Jv @ self.qd)        # hardware TCP speed limit (all methods)
         if speed > C.V_MAX:
             self.qd *= C.V_MAX / speed
         self.q = self.q + self.qd * C.DT

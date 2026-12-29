@@ -1,0 +1,24 @@
+# Virtual environments (restore from experiment/requirements.txt)
+venv*/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Training artifacts: reproduced by train.py
+# (remove the "models" line to keep the trained models in git, about 9 MB)
+experiment/models/
+experiment/results/train/
+experiment/results/logs/
+*.log
+
+# IDE and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Word and Excel temporary files
+~$*

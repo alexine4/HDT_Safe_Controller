@@ -1,4 +1,4 @@
-"""Кінематика UR5e (з URDF), капсульна модель ланок та модель привода."""
+"""UR5e kinematics (from the URDF) and the capsule model of its links."""
 import struct
 import xml.etree.ElementTree as ET
 
@@ -27,7 +27,7 @@ def _origin(el):
 def _read_stl(path):
     data = path.read_bytes()
     n = struct.unpack_from("<I", data, 80)[0]
-    if len(data) == 84 + 50 * n:  # бінарний STL
+    if len(data) == 84 + 50 * n:  # binary STL
         rec = np.frombuffer(data, dtype=np.dtype([("n", "<3f4"), ("v", "<9f4"), ("a", "<u2")]), offset=84)
         return rec["v"].reshape(-1, 3).astype(float)
     pts = [line.split()[1:4] for line in data.decode().splitlines() if line.strip().startswith("vertex")]
@@ -35,9 +35,9 @@ def _read_stl(path):
 
 
 class UR5e:
-    """Ланцюг base -> tool0. Індекси суглобів 0..5: shoulder_pan .. wrist_3."""
+    """Chain base -> tool0. Joint indices 0..5: shoulder_pan .. wrist_3."""
 
-    # ланки, для яких будуються капсули в щиті (плече біля основи нерухоме відносно людини)
+    # links that get capsules in the shield (the shoulder at the base barely moves relative to the human)
     CAPSULE_LINKS = [1, 2, 3, 4, 5]   # upper_arm, forearm, wrist_1, wrist_2, wrist_3
 
     def __init__(self, urdf=C.URDF):
@@ -49,7 +49,7 @@ class UR5e:
             link = joints[link].find("parent").get("link")
         chain.reverse()
 
-        # для кожного з 6 суглобів: сталий перехід від попередньої рухомої ланки
+        # for each of the 6 joints: constant transform from the previous moving link
         self.pre, pending = [], np.eye(4)
         self.link_names = []
         for j in chain:
@@ -61,7 +61,7 @@ class UR5e:
         self.post = pending                      # wrist_3 -> tool0
         assert len(self.pre) == 6
 
-        # капсули з колізійних мешів (консервативно охоплюють меш)
+        # capsules from the collision meshes (conservatively enclose each mesh)
         links = {l.get("name"): l for l in root.findall("link")}
         caps = []
         for i in self.CAPSULE_LINKS:
@@ -84,7 +84,7 @@ class UR5e:
         self.cap_link = np.array(self.CAPSULE_LINKS)
 
     def fk(self, q):
-        """Повертає (R[6], o[6], p_tcp, R_tcp): пози рухомих ланок у світовій СК."""
+        """Returns (R[6], o[6], p_tcp, R_tcp): poses of the moving links in the world frame."""
         T = np.eye(4)
         Rs, os_ = np.empty((6, 3, 3)), np.empty((6, 3))
         for i in range(6):
@@ -98,8 +98,8 @@ class UR5e:
 
     @staticmethod
     def point_jacobians(Rs, os_, points, links):
-        """Лінійні якобіани (n,3,6) для точок `points`, жорстко пов'язаних з ланками `links`."""
-        z = Rs[:, :, 2]                                   # осі суглобів (6,3)
+        """Linear Jacobians (n,3,6) for `points` rigidly attached to links `links`."""
+        z = Rs[:, :, 2]                                   # joint axes (6,3)
         r = points[:, None, :] - os_[None, :, :]          # (n,6,3)
         J = np.empty((len(points), 6, 3))
         J[..., 0] = z[:, 1] * r[..., 2] - z[:, 2] * r[..., 1]
@@ -129,10 +129,10 @@ class UR5e:
 
 
 def orientation_error(R, R_des):
-    """Малий вектор повороту, що переводить R у R_des (світова СК)."""
+    """Small rotation vector that takes R to R_des (world frame)."""
     return 0.5 * sum(np.cross(R[:, i], R_des[:, i]) for i in range(3))
 
 
-# інструмент спрямований вертикально вниз
+# tool pointing straight down
 R_TOOL_DOWN = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
 Q_REF = np.array([0.0, -1.57, 1.57, -1.57, -1.57, 0.0])

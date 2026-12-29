@@ -1,8 +1,8 @@
-"""Аналіз чутливості: коли прогноз HDT у щиті дає користь?
+"""Sensitivity analysis: when does HDT prediction in the shield help?
 
-Ті самі навчені політики 'proposed' (5 seed) оцінюються з прогнозними обмеженнями та без них
-при різних статичних запасах C та горизонтах прогнозу. Лише оцінювання (без перенавчання),
-на ВАЛІДАЦІЙНИХ сценаріях. Запуск: python src/sensitivity.py
+The same trained 'proposed' policies (5 seeds) are evaluated with and without predictive constraints
+for different static margins C and prediction horizons. Evaluation only (no retraining),
+on VALIDATION scenarios. Usage: python src/sensitivity.py
 """
 from concurrent.futures import ProcessPoolExecutor
 
@@ -18,15 +18,15 @@ from evaluate import run_episode
 
 EPISODES = 200
 C_VALUES = [0.15, 0.10, 0.05]
-TAUS = [None, 0.2, 0.4]          # None - щит без прогнозу
+TAUS = [None, 0.2, 0.4]          # None - shield without prediction
 
 _predict = human.HDT.predict
-# горизонт прогнозу читається з config під час виклику, щоб його можна було змінювати
+# the prediction horizon is read from config at call time, so that it can be changed
 human.HDT.predict = lambda self, tau=None: _predict(self, C.TAU_PRED if tau is None else tau)
 
 
 class Probe(CobotEnv):
-    """Спостереження політики не змінюється (tau=0.2); додатково фіксує, чи впливає прогноз."""
+    """The policy observation is unchanged (tau=0.2); also records whether prediction has any effect."""
 
     changed = 0
     total = 0

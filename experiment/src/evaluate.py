@@ -1,7 +1,7 @@
-"""Оцінювання всіх методів на однакових тестових сценаріях.
+"""Evaluate all methods on identical test scenarios.
 
-python src/evaluate.py                 # метрики (паралельно), results/episodes.csv
-python src/evaluate.py --latency       # вимірювання затримки (один процес)
+python src/evaluate.py                 # metrics (parallel), results/episodes.csv
+python src/evaluate.py --latency       # latency measurement (single process)
 """
 import argparse
 import json
@@ -26,14 +26,14 @@ def load(mode, seed, radii):
     return env, model
 
 
-# пари несуміжних ланок, самоперетин яких можливий
+# pairs of non-adjacent links that can intersect each other
 _SELF_PAIRS = [(a, b) for a in ("base_link_inertia", "shoulder_link")
                for b in ("forearm_link", "wrist_1_link", "wrist_2_link", "wrist_3_link")]
 _SELF_PAIRS += [("upper_arm_link", b) for b in ("wrist_1_link", "wrist_2_link", "wrist_3_link")]
 
 
 def self_collides(env):
-    """Перевірка фізичної коректності за мешами PyBullet (на метрики безпеки людини не впливає)."""
+    """Physical validity check on PyBullet meshes (does not affect the human safety metrics)."""
     if not hasattr(env, "link_ids"):
         env.link_ids = {p.getJointInfo(env.body, i)[12].decode(): i for i in range(p.getNumJoints(env.body))}
     return any(c[8] < 0 for a, b in _SELF_PAIRS
@@ -64,7 +64,7 @@ def run_episode(env, model, scenario, check_self=False):
         lat["qp"].append(info["qp_ms"])
         if terminated or truncated:
             break
-    pos = np.array([tcp[0]] * 3 + tcp)                     # старт зі стану спокою
+    pos = np.array([tcp[0]] * 3 + tcp)                     # start from rest
     jerk = np.linalg.norm(np.diff(pos, 3, axis=0), axis=1) / C.DT ** 3
     si = np.array(trace["si"])
     row = dict(
@@ -105,8 +105,8 @@ def evaluate(episodes, workers):
     df = pd.DataFrame(rows)
     df.to_csv(C.RESULTS / "episodes.csv", index=False)
 
-    # показовий сценарій обирається лише за базовим методом SSM: була захисна зупинка,
-    # а тривалість циклу - медіанна серед таких епізодів
+    # the showcase scenario is chosen from the SSM baseline only: it had a protective stop
+    # and has the median cycle time among such episodes
     ssm = df[(df.method == "ssm") & (df.stopped > 0) & (df.success == 1)].sort_values(["cycle_time", "scenario"])
     idx = int(ssm.iloc[len(ssm) // 2].scenario - C.TEST_SEED0)
     np.savez(C.RESULTS / "trace.npz", scenario=C.TEST_SEED0 + idx,
@@ -132,7 +132,7 @@ def latency(episodes=40):
             total += lat["total"]
             qp += lat["qp"]
         env.close()
-        # перші кроки містять одноразову ініціалізацію бібліотек
+        # the first steps include one-off library initialization
         total, qp = np.array(total[20:]), np.array(qp[20:])
         out[mode] = dict(
             total_mean=float(total.mean()), total_p99=float(np.quantile(total, 0.99)), total_max=float(total.max()),

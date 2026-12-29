@@ -1,4 +1,4 @@
-"""Таблиці, статистика та рисунки з results/. Запуск: python src/report.py"""
+"""Tables, statistics and figures from results/. Usage: python src/report.py"""
 import json
 
 import matplotlib
@@ -27,7 +27,7 @@ plt.rcParams.update({
 
 
 def per_seed(df):
-    """Метрики кожного (метод, seed) за всіма тестовими епізодами."""
+    """Metrics of every (method, seed) over all test episodes."""
     def agg(g):
         steps = g.steps.sum()
         return pd.Series({
@@ -50,9 +50,9 @@ def per_seed(df):
 
 
 def seed_tests(seeds):
-    """Порівняння пропонованого методу з іншими на рівні незалежних навчань (seed).
+    """Compare the proposed method with the others at the level of independent trainings (seeds).
 
-    Проти RL-методів - t-критерій Велча (5 проти 5), проти SSM (детермінований) - одновибірковий t-критерій.
+    Against the RL methods: Welch's t-test (5 vs 5); against SSM (deterministic): one-sample t-test.
     """
     rows = []
     prop = seeds.loc["proposed"]
@@ -149,7 +149,7 @@ def fig_metrics(mean, std):
 
 
 def fig_learning():
-    """Додатковий рисунок: криві навчання (частка успішних епізодів)."""
+    """Extra figure: learning curves (share of successful episodes)."""
     fig, ax = plt.subplots(figsize=(6.5, 3.4))
     grid = np.linspace(5e4, C.TOTAL_STEPS, 200)
     for m in ("drl", "cbf", "proposed"):

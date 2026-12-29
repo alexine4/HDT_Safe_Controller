@@ -1,4 +1,4 @@
-"""Навчання PPO. Запуск: python src/train.py --mode drl --seed 0"""
+"""PPO training. Usage: python src/train.py --mode drl --seed 0"""
 import argparse
 import json
 import time
@@ -14,7 +14,7 @@ from human import calibrate_conformal
 
 
 def conformal_radii():
-    """Радіуси калібруються один раз і зберігаються у results/conformal.json."""
+    """The radii are calibrated once and stored in results/conformal.json."""
     path = C.RESULTS / "conformal.json"
     if path.exists():
         return np.array(json.loads(path.read_text(encoding="utf-8"))["radii"])

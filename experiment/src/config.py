@@ -1,4 +1,4 @@
-"""Усі параметри експерименту в одному місці (саме вони наведені в Розділі 4)."""
+"""All experiment parameters in one place (these are the ones reported in Section 4)."""
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -7,56 +7,56 @@ MODELS = ROOT / "models"
 RESULTS = ROOT / "results"
 FIGURES = ROOT / "figures"
 
-# --- час ---
-DT = 0.02                 # крок керування, с (50 Гц)
-MAX_STEPS = 750           # тайм-аут епізоду: 15 с
+# --- time ---
+DT = 0.02                 # control step, s (50 Hz)
+MAX_STEPS = 750           # episode timeout: 15 s
 
-# --- робот ---
-V_MAX = 0.5               # макс. швидкість TCP, м/с
-QD_MAX = 2.0              # макс. швидкість суглоба, рад/с (паспортне значення UR5e: pi)
-QDD_MAX = 10.0            # макс. прискорення суглоба, рад/с^2
-TAU_ACT = 0.03            # стала часу привода, с
-W_ORI = 0.05              # вага утримання орієнтації інструмента
-DAMPING = 1e-3            # регуляризація ||qdot||^2
+# --- robot ---
+V_MAX = 0.5               # max TCP speed, m/s
+QD_MAX = 2.0              # max joint speed, rad/s (UR5e datasheet value: pi)
+QDD_MAX = 10.0            # max joint acceleration, rad/s^2
+TAU_ACT = 0.03            # actuator time constant, s
+W_ORI = 0.05              # weight for keeping the tool orientation
+DAMPING = 1e-3            # regularization ||qdot||^2
 
-# --- власні обмеження робота (однакові для ВСІХ методів, як у контролері кобота) ---
-WS_LOW = (0.28, -0.50, 0.08)      # робоча зона TCP, м
+# --- the robot's own limits (identical for ALL methods, as in a cobot controller) ---
+WS_LOW = (0.28, -0.50, 0.08)      # TCP workspace, m
 WS_HIGH = (0.70, 0.50, 0.60)
-Q_MIN = (-1.6, -2.5, 0.2, -3.3, -2.3, -3.3)   # межі суглобів, рад (без самоперетинів)
+Q_MIN = (-1.6, -2.5, 0.2, -3.3, -2.3, -3.3)   # joint limits, rad (no self-intersections)
 Q_MAX = (1.2, -0.3, 2.6, -0.7, -0.8, 3.3)
-K_LIM = 5.0                       # крутизна бар'єра для меж робота, 1/с
-RHO_ROBOT = 1e5                   # штраф за slack власних обмежень (практично жорсткі)
+K_LIM = 5.0                       # barrier steepness for the robot limits, 1/s
+RHO_ROBOT = 1e5                   # slack penalty for the robot's own limits (practically hard)
 
-# --- технологічне завдання A -> B -> A ---
+# --- production task A -> B -> A ---
 A_LOW, A_HIGH = (0.40, -0.35, 0.18), (0.52, -0.25, 0.30)
 B_LOW, B_HIGH = (0.40, 0.25, 0.18), (0.52, 0.35, 0.30)
-GOAL_TOL = 0.04           # м
+GOAL_TOL = 0.04           # m
 
 # --- ISO/TS 15066, SSM ---
-T_R = 0.05                # час реакції, с
-T_S = 0.10                # час зупинки, с
-C_DIST = 0.15             # C + Z_d + Z_r, м
-D_CRIT = 0.05             # критична відстань, м
+T_R = 0.05                # reaction time, s
+T_S = 0.10                # stopping time, s
+C_DIST = 0.15             # C + Z_d + Z_r, m
+D_CRIT = 0.05             # critical distance, m
 
 # --- CBF-QP ---
-GAMMA = 6.0               # коефіцієнт class-K (<= 1/(T_R + T_S/2) = 10)
-CBF_MARGIN = 0.02         # запас на похибку оцінювання, м (CBF-QP і SSM)
-RHO_HARD = 1e3            # штраф за slack поточних обмежень
-RHO_PRED = 10.0           # штраф за slack прогнозних обмежень
-W_SMOOTH = 0.0            # вага ||qd - qd_prev||^2 у QP щита (перевірено на валідації, вимкнено)
-ACTIVATE_DIST = 0.60      # пари далі цієї відстані не включаються в QP
+GAMMA = 6.0               # class-K coefficient (<= 1/(T_R + T_S/2) = 10)
+CBF_MARGIN = 0.02         # margin for estimation error, m (CBF-QP and SSM)
+RHO_HARD = 1e3            # slack penalty for current-state constraints
+RHO_PRED = 10.0           # slack penalty for predictive constraints
+W_SMOOTH = 0.0            # weight of ||qd - qd_prev||^2 in the shield QP (tested on validation, disabled)
+ACTIVATE_DIST = 0.60      # pairs farther apart than this are not included in the QP
 
-# --- HDT: сенсор та прогноз ---
-CAM_HZ = 30.0             # частота RGB-D камери
-CAM_DELAY_STEPS = 1       # затримка обробки кадру (кроків керування)
-SENSOR_STD = 0.010        # СКВ шуму ключових точок, м
-OCC_PROB = 0.01           # ймовірність початку оклюзії на кадр
-OCC_DUR = (0.1, 0.4)      # тривалість оклюзії, с
-KF_ACC_STD = 4.0          # СКВ прискорення в моделі процесу, м/с^2
-TAU_PRED = 0.20           # горизонт прогнозу, с
-CONF_ALPHA = 0.10         # рівень конформної множини (покриття 90 %)
+# --- HDT: sensor and prediction ---
+CAM_HZ = 30.0             # RGB-D camera frame rate
+CAM_DELAY_STEPS = 1       # frame processing delay (control steps)
+SENSOR_STD = 0.010        # keypoint noise standard deviation, m
+OCC_PROB = 0.01           # probability that an occlusion starts, per frame
+OCC_DUR = (0.1, 0.4)      # occlusion duration, s
+KF_ACC_STD = 4.0          # acceleration std in the process model, m/s^2
+TAU_PRED = 0.20           # prediction horizon, s
+CONF_ALPHA = 0.10         # conformal set level (90 % coverage)
 
-# --- навчання PPO ---
+# --- PPO training ---
 TOTAL_STEPS = 2_000_000
 N_ENVS = 8
 N_STEPS = 512
@@ -66,13 +66,13 @@ GAMMA_RL = 0.99
 NET = [128, 128]
 TRAIN_SEEDS = [0, 1, 2, 3, 4]
 
-# --- оцінювання ---
+# --- evaluation ---
 EVAL_EPISODES = 500
-TEST_SEED0 = 10_000       # тестові сценарії (не використовуються при навчанні/налаштуванні)
-VAL_SEED0 = 5_000         # валідаційні сценарії
-CALIB_SEED0 = 20_000      # калібрування конформних множин
+TEST_SEED0 = 10_000       # test scenarios (not used for training or tuning)
+VAL_SEED0 = 5_000         # validation scenarios
+CALIB_SEED0 = 20_000      # conformal set calibration
 
-# Методи: ключ -> (назва, тип щита)
+# Methods: key -> (name, shield type)
 METHODS = {
     "ssm": ("ISO/TS 15066 SSM (реактивний)", None),
     "drl": ("PPO без шару безпеки", None),
